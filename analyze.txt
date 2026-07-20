@@ -1,0 +1,28 @@
+Ложное срабатывание:
+
+my_func.c: In function ‘search_file’:
+my_func.c:107:13: error: heap-based buffer overflow [CWE-122] [-Werror=analyzer-out-of-bounds]
+  107 |             memmove(file_content, file_content + cur_len_file_content - offset, offset);
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   
+	|  104 |         if (cur_len_file_content >= target_len) {
+    |      |            ~
+    |      |            |
+    |      |            (12) ...to here
+    |      |            (13) following ‘true’ branch (when ‘cur_len_file_content >= target_len’)...
+    |  105 |             offset = target_len - 1;
+    |      |             ~~~~~~~~~~~~~~~~~~~~~~~
+    |      |                    |
+    |      |                    (14) ...to here
+    |  106 |             // Переносим последние байты текущего блока в начало
+    |  107 |             memmove(file_content, file_content + cur_len_file_content - offset, offset);
+    |      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    |      |             |
+    |      |             (15) write of ‘target_len + 18446744073709551615’ bytes at offset ‘0’ exceeds the buffer
+
+    
+
+Объяснение:
+
+Анализатор считает, что может призойти ошибка переполнения буфера file_content при копировании данных в его начало, если смещение offset будет равно 18446744073709551615.
+18446744073709551615 - это максимальное значение переменной типа size_t. Оно может получиться в выражении offset = target_len - 1 только если target_len (длина искомой строки) будет равна 0. Но этого не может быть, так как ранее в коде я проверяю, что target_len > 0. Сама по себе длина искомой строки всё равно не может быть 18446744073709551615, так как target передаётся как аргумент командной строки, а максимальная длина такого аргумента = 2097152 байт (ARG_MAX). 
